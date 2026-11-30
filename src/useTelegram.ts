@@ -42,6 +42,7 @@ export function useTelegram() {
       const webApp = window.Telegram?.WebApp
       if (!webApp?.platform || webApp.platform === 'unknown' || app.current) return
       app.current = webApp
+      root.setAttribute('data-telegram', '')
       setInTelegram(true)
       const supported = webApp.isVersionAtLeast('8.0') && !!webApp.requestFullscreen
       setNativeFullscreen(supported)
@@ -71,6 +72,7 @@ export function useTelegram() {
         webApp.offEvent('fullscreenFailed', onFailure)
         webApp.offEvent('activated', syncActivity)
         webApp.offEvent('deactivated', syncActivity)
+        root.removeAttribute('data-telegram')
         root.removeAttribute('data-tg-fullscreen')
         app.current = null
       }

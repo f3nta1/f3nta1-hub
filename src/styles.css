@@ -15,11 +15,15 @@
   --muted: #8e9b97;
   --accent: #a7f2da;
   --line: #222825;
+  --app-height: 100svh;
   --pad: clamp(16px, 3.25vw, 56px);
   --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
   --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
+}
+:root[data-telegram] {
+  --app-height: var(--tg-viewport-stable-height, 100svh);
 }
 :root[data-tg-fullscreen] {
   --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
@@ -37,8 +41,7 @@ svg { inline-size: 19px; block-size: 19px; display: block; }
 
 .console {
   min-height: 100vh;
-  min-height: 100svh;
-  min-height: var(--tg-viewport-stable-height, 100svh);
+  min-height: var(--app-height);
   max-width: 1920px;
   margin: 0 auto;
   padding: calc(var(--safe-top) + clamp(8px, 2vh, 23px)) calc(var(--pad) + var(--safe-right))
@@ -152,7 +155,7 @@ svg { inline-size: 19px; block-size: 19px; display: block; }
 
 .field {
   justify-self: center;
-  width: min(100%, 660px, max(260px, calc(var(--tg-viewport-stable-height, 100svh) - 173px - var(--safe-top) - var(--safe-bottom))));
+  width: min(100%, 660px, max(260px, calc(var(--app-height) - 173px - var(--safe-top) - var(--safe-bottom))));
   position: relative;
   display: grid;
   place-items: center;
@@ -238,15 +241,15 @@ svg { inline-size: 19px; block-size: 19px; display: block; }
   .motto { margin-top: 14px; }
   .identity-rule { margin-top: clamp(14px, 2.5vh, 24px); }
   .disciplines { margin-top: 12px; font-size: clamp(0.65rem, 2.75vw, 0.85rem); }
-  .field { width: min(100%, clamp(200px, calc(40vh - (var(--safe-top) + var(--safe-bottom)) * 0.45), 365px)); align-self: center; padding: 0; margin-bottom: 12px; }
+  .field { width: min(100%, clamp(200px, calc(var(--app-height) * 0.4 - (var(--safe-top) + var(--safe-bottom)) * 0.45), 365px)); align-self: center; padding: 0; margin-bottom: 12px; }
   .field-caption { inset-block-end: 4%; font-size: 0.625rem; }
   .field-control, .reboot-btn { gap: 8px; }
   .reboot-btn > span:first-child { display: none; }
   .footer-center { left: auto; right: 62px; transform: none; gap: 6px; font-size: 0.625rem; letter-spacing: 0.02em; }
 }
-@media (max-width: 700px) and (max-height: 650px) {
+@media (max-width: 700px) and (max-height: 720px) {
   .identity { padding-top: 40px; }
-  .field { width: min(100%, clamp(172px, calc(37vh - (var(--safe-top) + var(--safe-bottom)) * 0.45), 240px)); }
+  .field { width: min(100%, clamp(172px, calc(var(--app-height) * 0.37 - (var(--safe-top) + var(--safe-bottom)) * 0.45), 240px)); }
 }
 @media (max-width: 350px) {
   .footer-center { right: 53px; }
