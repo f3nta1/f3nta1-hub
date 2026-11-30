@@ -5,80 +5,81 @@
   font-weight: 100 800;
   font-display: swap;
 }
+
 :root {
-  font-family: 'JetBrains Mono Variable', monospace;
-  color: #f0f1f3;
+  font-family: "JetBrains Mono Variable", monospace;
+  color: #fff;
   background: #000;
   color-scheme: dark;
-  font-synthesis: none;
-  --accent: #a7c7ed;
-  --app-height: 100svh;
-  --pad: clamp(18px, 4.5vw, 80px);
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px));
+  --browser-height: 100vh;
+  --app-height: var(--browser-height);
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-safe-area-inset-left, 0px));
   --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-safe-area-inset-right, 0px));
 }
-:root[data-telegram] {
-  --app-height: var(--tg-viewport-stable-height, 100svh);
+
+@supports (height: 100dvh) {
+  :root { --browser-height: 100dvh; }
 }
+
+:root[data-telegram] {
+  --app-height: var(--tg-viewport-stable-height, var(--browser-height));
+}
+
 :root[data-tg-fullscreen] {
-  --safe-top: max(env(safe-area-inset-top, 0px), calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px)));
   --safe-left: max(env(safe-area-inset-left, 0px), calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px)));
   --safe-right: max(env(safe-area-inset-right, 0px), calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px)));
 }
-* { box-sizing: border-box; }
+
 body { margin: 0; }
-::selection { color: #000; background: var(--accent); }
 
-.scene {
-  min-height: 100vh;
-  min-height: var(--app-height);
-  max-width: 1850px;
-  margin-inline: auto;
-  padding: var(--safe-top) calc(var(--pad) + var(--safe-right)) var(--safe-bottom) calc(var(--pad) + var(--safe-left));
-  display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
-  align-items: center;
-}
-
-h1 {
-  margin: 0;
-  color: #f0f1f3;
-  font-size: clamp(2.4rem, 11vw, 11rem);
-  font-weight: 720;
-  line-height: 1;
-  letter-spacing: -0.07em;
-}
-
-.field-hit {
+.hero {
   position: relative;
-  justify-self: center;
-  width: min(111%, 850px, max(160px, calc(var(--app-height) - var(--safe-top) - var(--safe-bottom))));
-  aspect-ratio: 1;
-  display: block;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: grab;
-  touch-action: pan-y;
-  -webkit-tap-highlight-color: transparent;
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  height: var(--app-height);
+  overflow: hidden;
+  isolation: isolate;
 }
-.field-hit:active { cursor: grabbing; }
-.field-hit:disabled { cursor: default; }
-.field-hit:focus-visible { outline: 1px solid var(--accent); }
-.field-hit canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-@media (max-width: 700px) and (orientation: portrait) {
-  .scene {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: clamp(6px, 2.5vh, 24px);
-  }
-  h1 { font-size: clamp(3rem, 21vw, 8rem); }
-  .field-hit {
-    width: min(calc(100% + 24px), 540px, max(160px, calc(var(--app-height) - 155px - var(--safe-top) - var(--safe-bottom))));
-  }
+.particle-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero-title {
+  position: relative;
+  margin: 0;
+  font-size: clamp(2.5rem, 19.5vw, 8rem);
+  font-weight: 780;
+  letter-spacing: -0.07em;
+  line-height: 1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.particle-canvas[data-rendered] + .hero-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hero-caption {
+  position: absolute;
+  inset-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right));
+  bottom: calc(var(--safe-bottom) + clamp(24px, 5vh, 52px));
+  margin: 0;
+  color: rgb(255 255 255 / 54%);
+  font-size: 0.75rem;
+  letter-spacing: 0.13em;
+  line-height: 1.4;
+  text-align: center;
 }

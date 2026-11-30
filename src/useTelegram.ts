@@ -22,7 +22,7 @@ declare global {
 }
 
 export function useTelegram() {
-  const [active, setActive] = useState(true)
+  const [active, setActive] = useState(() => window.Telegram?.WebApp?.isActive !== false)
 
   useEffect(() => {
     const sdk = document.getElementById('telegram-sdk')
