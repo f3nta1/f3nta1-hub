@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-
-export const fieldModes = ['Orbit', 'Helix', 'Shell'] as const
-const TAU = Math.PI * 2
+import { fieldModes, makeSurfaces, TAU } from './geometry'
 
 export type FieldInteraction = {
   x: number
   y: number
+  yaw: number
+  tilt: number
   pulse: number
 }
 
@@ -16,32 +16,14 @@ type Props = {
   interaction: FieldInteraction
 }
 
-function random(index: number) {
+const palette = [
+  '#292d34', '#394453', '#4b5a69', '#697a89', '#899ba9', '#aebbc6',
+  '#c6d0d9', '#dce5eb', '#f1f4f7', '#abcdf5', '#e6f4ff',
+]
+
+function noise(index: number) {
   const value = Math.sin(index * 127.1 + 91.7) * 43758.5453
   return value - Math.floor(value)
-}
-
-function makePoints(columns: number, rows: number) {
-  return Array.from({ length: columns * rows }, (_, i) => {
-    const u = (Math.floor(i / rows) / columns) * TAU
-    const v = ((i % rows) / rows) * TAU
-    const orbitRadius = 0.73 + 0.25 * Math.cos(v)
-    const helixSide = i % rows < rows / 2 ? 0 : Math.PI
-    const helixRim = v * 2
-    const helixPhase = u * 2 + helixSide
-    const helixRadius = 0.52 + 0.095 * Math.cos(helixRim)
-    const latitude = Math.PI * ((i % rows) + 0.5) / rows
-    const shellRadius = 0.79 + 0.06 * Math.sin(u * 5 + latitude * 8)
-    return {
-      shapes: [
-        [orbitRadius * Math.cos(u), orbitRadius * Math.sin(u), 0.25 * Math.sin(v)],
-        [helixRadius * Math.cos(helixPhase), (u / TAU - 0.5) * 1.77 + 0.10 * Math.sin(helixRim), helixRadius * Math.sin(helixPhase)],
-        [shellRadius * Math.sin(latitude) * Math.cos(u), shellRadius * Math.cos(latitude), shellRadius * Math.sin(latitude) * Math.sin(u)],
-      ],
-      phase: random(i) * TAU,
-      bright: random(i + 791) > 0.96,
-    }
-  })
 }
 
 export function SignalField({ active, reduced, mode, interaction }: Props) {
@@ -62,21 +44,32 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     if (!element || !ctx) return
 
     const compact = matchMedia('(pointer: coarse)').matches
-    const points = makePoints(compact ? 59 : 81, compact ? 14 : 18)
-    const buckets = Array.from({ length: 10 }, () => new Path2D())
-    const palette = ['#24312f', '#3c5350', '#52706b', '#789c93', '#b9d1c9', '#effdf6', '#9bf3d9', '#e9fff7', '#1d2c28', '#304a44']
-    const stars = Array.from({ length: compact ? 34 : 65 }, (_, i) =>
-      [random(i), random(i + 992), random(i + 307)])
+    const rings = compact ? 78 : 132
+    const sides = compact ? 21 : 28
+    const surfaces = makeSurfaces(rings, sides)
+    const points = rings * sides
+    const screenX = new Float32Array(points)
+    const screenY = new Float32Array(points)
+    const screenZ = new Float32Array(points)
+    const brightness = new Float32Array(points)
+    const gridSize = 100
+    const depthGrid = new Float32Array(gridSize ** 2)
+    const paths = palette.map(() => new Path2D())
+    const grains = Array.from({ length: compact ? 490 : 940 }, (_, i) => {
+      const x = noise(i), y = noise(i + 1997), phase = noise(i + 342)
+      const opacity = Math.max(0, 0.53 - Math.hypot((x - 0.5) * 1.1, y - 0.5)) * 0.32 * (0.25 + phase)
+      return { x, y, phase, opacity }
+    })
+    const weights = fieldModes.map((_, i) => Number(i === targetMode.current))
     let frame = 0
     let width = 0
     let height = 0
     let last = 0
     let time = 0
-    let x = 0
-    let y = 0
+    let yaw = 0
+    let tilt = 0
     let pulse = -10
     let lastPulse = interaction.pulse
-    const weights = fieldModes.map((_, i) => Number(i === targetMode.current))
 
     function draw(delta: number) {
       if (!ctx || width < 1 || height < 1) return
@@ -86,97 +79,106 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
         pulse = time
       }
       const elapsed = time - pulse
-      const impulse = reduced ? 0 : Math.max(0, 1 - elapsed * 0.78)
+      const impulse = reduced ? 0 : Math.max(0, 1 - elapsed * 0.64)
       const ease = 1 - Math.exp(-delta * 5)
-      x += ((reduced ? 0 : interaction.x) - x) * ease
-      y += ((reduced ? 0 : interaction.y) - y) * ease
+      yaw += ((reduced ? 0 : interaction.yaw + interaction.x * 0.42) - yaw) * ease
+      tilt += ((reduced ? 0 : interaction.tilt + interaction.y * 0.31) - tilt) * ease
       weights.forEach((value, i) => {
         const target = Number(i === targetMode.current)
         weights[i] = reduced ? target : value + (target - value) * ease
       })
 
       const unit = Math.min(width, height)
-      const centerX = width * 0.5
-      const centerY = height * 0.5
-      const scale = unit * 0.359
-      const slow = time * 0.27
-      const tilt = 0.89 + Math.sin(slow) * 0.12 + y * 0.28
-      const yaw = -0.27 + x * 0.43 + Math.sin(slow * 0.8) * 0.2
-      const roll = -0.30 + Math.sin(slow * 0.6) * 0.16
-      const ct = Math.cos(tilt), st = Math.sin(tilt)
-      const cy = Math.cos(yaw), sy = Math.sin(yaw)
+      const scale = unit * 0.39
+      const centerX = width * 0.50
+      const centerY = height * 0.50
+      const spin = -0.10 + time * 0.24 + yaw
+      const pitch = 0.39 + 0.22 * Math.sin(time * 0.29) + tilt
+      const roll = -0.24 + 0.13 * Math.sin(time * 0.31)
+      const cs = Math.cos(spin), ss = Math.sin(spin)
+      const cp = Math.cos(pitch), sp = Math.sin(pitch)
       const cr = Math.cos(roll), sr = Math.sin(roll)
-      const cosSpin = Math.cos(time * 0.105), sinSpin = Math.sin(time * 0.105)
-      const scan = (time * 0.17 % 1) * 2.8 - 1.4
+      const scan = (time * 0.165 % 1) * 2.8 - 1.4
+      const gridX = (gridSize - 1) / width
+      const gridY = (gridSize - 1) / height
+
       ctx.clearRect(0, 0, width, height)
-      ctx.fillStyle = '#6e9a90'
-      for (const [starX, starY, phase] of stars) {
-        ctx.globalAlpha = 0.12 + 0.24 * (0.5 + 0.5 * Math.sin(time * 0.92 + phase * TAU))
-        const size = phase > 0.9 ? 1.4 : 0.8
-        ctx.fillRect(starX * width, starY * height, size, size)
+      ctx.fillStyle = '#b5c8dc'
+      for (const { x, y, phase, opacity } of grains) {
+        ctx.globalAlpha = opacity
+        const shimmer = reduced ? 0 : 0.006 * Math.sin(time + phase * TAU)
+        ctx.fillRect(x * width, (y + shimmer) * height, phase > 0.94 ? 1.3 : 0.75, 0.85)
       }
       ctx.globalAlpha = 1
 
-      const ring = unit * 0.436
-      ctx.lineWidth = 0.65
-      ctx.strokeStyle = '#24302e'
-      ctx.setLineDash([2, 5])
-      ctx.beginPath()
-      ctx.arc(centerX, centerY, ring, 0, TAU)
-      ctx.stroke()
-      ctx.setLineDash([])
-      ctx.strokeStyle = '#3e5a54'
-      ctx.beginPath()
-      const sweep = reduced ? -1.05 : slow * 1.45 - 1.05
-      ctx.arc(centerX, centerY, ring, sweep, sweep + 0.42)
-      ctx.stroke()
-      ctx.strokeStyle = '#23312d'
-      ctx.beginPath()
-      for (let i = 0; i < 12; i++) {
-        const angle = i * TAU / 12
-        ctx.moveTo(centerX + Math.cos(angle) * (ring + 4), centerY + Math.sin(angle) * (ring + 4))
-        ctx.lineTo(centerX + Math.cos(angle) * (ring + 9), centerY + Math.sin(angle) * (ring + 9))
-      }
-      ctx.stroke()
-      if (impulse > 0) {
-        ctx.strokeStyle = `rgba(152, 238, 214, ${impulse * 0.42})`
-        ctx.beginPath()
-        ctx.ellipse(centerX, centerY, 8 + ring * elapsed * 1.16, 8 + ring * elapsed * 1.16, 0, 0, TAU)
-        ctx.stroke()
+      const [knot, bloom, coil] = surfaces
+      const [a, b, c] = weights
+      depthGrid.fill(-10)
+      for (let i = 0; i < points; i++) {
+        const j = i * 6
+        const x = knot[j] * a + bloom[j] * b + coil[j] * c
+        const y = knot[j + 1] * a + bloom[j + 1] * b + coil[j + 1] * c
+        const z = knot[j + 2] * a + bloom[j + 2] * b + coil[j + 2] * c
+        const nx = knot[j + 3] * a + bloom[j + 3] * b + coil[j + 3] * c
+        const ny = knot[j + 4] * a + bloom[j + 4] * b + coil[j + 4] * c
+        const nz = knot[j + 5] * a + bloom[j + 5] * b + coil[j + 5] * c
+        const turnX = x * cs - z * ss
+        const turnZ = x * ss + z * cs
+        const liftY = y * cp - turnZ * sp
+        const depth = y * sp + turnZ * cp
+        const wave = impulse > 0 ? impulse * 0.14 * Math.sin(x * 13 + y * 5 - elapsed * 21) : 0
+        const projection = scale * (1 + wave) / (1.1 - depth * 0.23)
+        screenX[i] = centerX + (turnX * cr - liftY * sr) * projection
+        screenY[i] = centerY + (turnX * sr + liftY * cr) * projection
+        screenZ[i] = depth
+        const normalX = nx * cs - nz * ss
+        const normalZ = nx * ss + nz * cs
+        const normalY = ny * cp - normalZ * sp
+        const facing = ny * sp + normalZ * cp
+        const light = Math.max(0, 0.72 * facing - 0.40 * normalX - 0.58 * normalY)
+        const sheen = Math.max(0, 0.89 * facing - 0.25 * normalX - 0.38 * normalY)
+        const exposure = 0.19 + 0.66 * light + 0.27 * sheen ** 12
+        brightness[i] = facing < -0.16 ? exposure * 0.43 : exposure
+        const gx = Math.round(screenX[i] * gridX)
+        const gy = Math.round(screenY[i] * gridY)
+        if (gx < 0 || gx >= gridSize || gy < 0 || gy >= gridSize) continue
+        // Nearby samples approximate the front surface and hide lines on the back of crossing tubes.
+        for (let row = Math.max(0, gy - 1); row <= Math.min(gridSize - 1, gy + 1); row++) {
+          const start = row * gridSize + Math.max(0, gx - 1)
+          const end = row * gridSize + Math.min(gridSize - 1, gx + 1)
+          for (let cell = start; cell <= end; cell++) depthGrid[cell] = Math.max(depthGrid[cell], depth)
+        }
       }
 
-      for (let i = 0; i < buckets.length; i++) buckets[i] = new Path2D()
-      for (const point of points) {
-        const [orbit, helix, shell] = point.shapes
-        const localX = orbit[0] * weights[0] + helix[0] * weights[1] + shell[0] * weights[2]
-        const localY = orbit[1] * weights[0] + helix[1] * weights[1] + shell[1] * weights[2]
-        const localZ = orbit[2] * weights[0] + helix[2] * weights[1] + shell[2] * weights[2]
-        const spinX = localX * cosSpin - localZ * sinSpin
-        const spinZ = localX * sinSpin + localZ * cosSpin
-        const tiltedY = localY * ct - spinZ * st
-        const tiltedZ = localY * st + spinZ * ct
-        const rotatedX = spinX * cy + tiltedZ * sy
-        const depth = -spinX * sy + tiltedZ * cy
-        const wave = 1 + impulse * 0.17 * Math.cos(point.phase + elapsed * 15)
-        const perspective = scale * wave / (1.10 - depth * 0.22)
-        const px = centerX + (rotatedX * cr - tiltedY * sr) * perspective
-        const py = centerY + (rotatedX * sr + tiltedY * cr) * perspective
-        const scanned = Math.abs(tiltedY - scan) < 0.026 && !reduced
-        const depthIndex = Math.max(0, Math.min(5, Math.floor(2.4 + depth * 3.8)))
-        const bucket = scanned ? 6 : point.bright ? (depth > 0 ? 7 : 9) : depthIndex === 0 ? 8 : depthIndex
-        const size = point.bright || scanned ? (0.95 + (depth + 1) * 0.62) : 0.85 + (depth + 1) * 0.46
-        buckets[bucket].rect(px - size / 2, py - size / 2, size, size)
+      for (let i = 0; i < paths.length; i++) paths[i] = new Path2D()
+      for (let i = 0; i < points; i++) {
+        const nextSide = i % sides === sides - 1 ? i - sides + 1 : i + 1
+        const mx = (screenX[i] + screenX[nextSide]) * 0.5
+        const my = (screenY[i] + screenY[nextSide]) * 0.5
+        const gx = Math.round(mx * gridX), gy = Math.round(my * gridY)
+        if (gx < 0 || gx >= gridSize || gy < 0 || gy >= gridSize) continue
+        const depth = (screenZ[i] + screenZ[nextSide]) * 0.5
+        if (depthGrid[gy * gridSize + gx] - depth > 0.16) continue
+        const glow = (brightness[i] + brightness[nextSide]) * 0.5
+        const isScanned = !reduced && Math.abs((my - centerY) / scale - scan) < 0.022
+        const bucket = isScanned ? (glow > 0.48 ? 10 : 9) : Math.min(8, Math.floor(glow * 9))
+        const path = paths[bucket]
+        path.moveTo(screenX[i], screenY[i])
+        path.lineTo(screenX[nextSide], screenY[nextSide])
+        if (i % 43 === 0 && glow > 0.45) {
+          path.rect(mx - 0.6, my - 0.6, 1.2, 1.2)
+        }
       }
-      for (let i = 0; i < buckets.length; i++) {
-        ctx.fillStyle = palette[i]
-        ctx.fill(buckets[i])
+      ctx.lineWidth = compact ? 0.75 : 0.92
+      for (let i = 0; i < paths.length; i++) {
+        ctx.strokeStyle = palette[i]
+        ctx.stroke(paths[i])
       }
     }
 
     const resize = () => {
-      const bounds = element.getBoundingClientRect()
-      width = bounds.width
-      height = bounds.height
+      width = element.clientWidth
+      height = element.clientHeight
       const dpr = Math.min(window.devicePixelRatio || 1, compact ? 1.5 : 2)
       element.width = Math.round(width * dpr)
       element.height = Math.round(height * dpr)
@@ -202,6 +204,7 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     resize()
     sync()
     document.addEventListener('visibilitychange', sync)
+
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()

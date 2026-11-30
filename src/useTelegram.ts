@@ -106,7 +106,7 @@ export function useTelegram() {
   }
 
   return {
-    active, expanded, fullscreenFailed, toggleFullscreen,
+    active, expanded, fullscreenFailed, inTelegram, toggleFullscreen,
     canFullscreen: inTelegram ? nativeFullscreen : !!document.fullscreenEnabled,
     haptic: () => {
       if (app.current?.isVersionAtLeast('6.1')) app.current.HapticFeedback?.selectionChanged()
