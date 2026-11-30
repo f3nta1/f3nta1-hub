@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { fieldModes, makeSurfaces, TAU } from './geometry'
+import { makeTube } from './geometry'
 
 export type FieldInteraction = {
   x: number
@@ -12,7 +12,6 @@ export type FieldInteraction = {
 type Props = {
   active: boolean
   reduced: boolean
-  mode: number
   interaction: FieldInteraction
 }
 
@@ -21,17 +20,10 @@ const palette = [
   '#c6d0d9', '#dce5eb', '#f1f4f7', '#abcdf5', '#e6f4ff',
 ]
 
-function noise(index: number) {
-  const value = Math.sin(index * 127.1 + 91.7) * 43758.5453
-  return value - Math.floor(value)
-}
-
-export function SignalField({ active, reduced, mode, interaction }: Props) {
+export function SignalField({ active, reduced, interaction }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const targetMode = useRef(mode)
   const enabled = useRef(active)
   const syncLoop = useRef<(() => void) | null>(null)
-  const drawStill = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     enabled.current = active
@@ -46,7 +38,7 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     const compact = matchMedia('(pointer: coarse)').matches
     const rings = compact ? 78 : 132
     const sides = compact ? 21 : 28
-    const surfaces = makeSurfaces(rings, sides)
+    const tube = makeTube(rings, sides)
     const points = rings * sides
     const screenX = new Float32Array(points)
     const screenY = new Float32Array(points)
@@ -55,12 +47,6 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     const gridSize = 100
     const depthGrid = new Float32Array(gridSize ** 2)
     const paths = palette.map(() => new Path2D())
-    const grains = Array.from({ length: compact ? 490 : 940 }, (_, i) => {
-      const x = noise(i), y = noise(i + 1997), phase = noise(i + 342)
-      const opacity = Math.max(0, 0.53 - Math.hypot((x - 0.5) * 1.1, y - 0.5)) * 0.32 * (0.25 + phase)
-      return { x, y, phase, opacity }
-    })
-    const weights = fieldModes.map((_, i) => Number(i === targetMode.current))
     let frame = 0
     let width = 0
     let height = 0
@@ -83,11 +69,6 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
       const ease = 1 - Math.exp(-delta * 5)
       yaw += ((reduced ? 0 : interaction.yaw + interaction.x * 0.42) - yaw) * ease
       tilt += ((reduced ? 0 : interaction.tilt + interaction.y * 0.31) - tilt) * ease
-      weights.forEach((value, i) => {
-        const target = Number(i === targetMode.current)
-        weights[i] = reduced ? target : value + (target - value) * ease
-      })
-
       const unit = Math.min(width, height)
       const scale = unit * 0.39
       const centerX = width * 0.50
@@ -103,25 +84,15 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
       const gridY = (gridSize - 1) / height
 
       ctx.clearRect(0, 0, width, height)
-      ctx.fillStyle = '#b5c8dc'
-      for (const { x, y, phase, opacity } of grains) {
-        ctx.globalAlpha = opacity
-        const shimmer = reduced ? 0 : 0.006 * Math.sin(time + phase * TAU)
-        ctx.fillRect(x * width, (y + shimmer) * height, phase > 0.94 ? 1.3 : 0.75, 0.85)
-      }
-      ctx.globalAlpha = 1
-
-      const [knot, bloom, coil] = surfaces
-      const [a, b, c] = weights
       depthGrid.fill(-10)
       for (let i = 0; i < points; i++) {
         const j = i * 6
-        const x = knot[j] * a + bloom[j] * b + coil[j] * c
-        const y = knot[j + 1] * a + bloom[j + 1] * b + coil[j + 1] * c
-        const z = knot[j + 2] * a + bloom[j + 2] * b + coil[j + 2] * c
-        const nx = knot[j + 3] * a + bloom[j + 3] * b + coil[j + 3] * c
-        const ny = knot[j + 4] * a + bloom[j + 4] * b + coil[j + 4] * c
-        const nz = knot[j + 5] * a + bloom[j + 5] * b + coil[j + 5] * c
+        const x = tube[j]
+        const y = tube[j + 1]
+        const z = tube[j + 2]
+        const nx = tube[j + 3]
+        const ny = tube[j + 4]
+        const nz = tube[j + 5]
         const turnX = x * cs - z * ss
         const turnZ = x * ss + z * cs
         const liftY = y * cp - turnZ * sp
@@ -199,7 +170,6 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     }
     const observer = new ResizeObserver(resize)
     observer.observe(element)
-    drawStill.current = () => draw(0)
     syncLoop.current = sync
     resize()
     sync()
@@ -208,16 +178,10 @@ export function SignalField({ active, reduced, mode, interaction }: Props) {
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
-      drawStill.current = null
       syncLoop.current = null
       document.removeEventListener('visibilitychange', sync)
     }
   }, [interaction, reduced])
-
-  useEffect(() => {
-    targetMode.current = mode
-    if (reduced) drawStill.current?.()
-  }, [mode, reduced])
 
   return <canvas ref={canvas} aria-hidden="true" />
 }
